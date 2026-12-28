@@ -1861,5 +1861,42 @@ body.dark .text-emerald-700 {
     window.adhkariDocs = { inspectIndexedDbDocs, buildBackupPayload };
   })();
 </script>
+  <script>
+  function refreshProfileUI() {
+    if (!window.adhkariSecurity) return;
+    const id = window.adhkariSecurity.getProfileId();
+    const input = document.getElementById('pref-profile-id');
+    const preview = document.getElementById('profile-path-preview');
+    if (input) input.value = id;
+    if (preview) preview.textContent = window.adhkariSecurity.getDocPath();
+  }
+
+  async function applyProfileSwitch() {
+    if (!window.adhkariSecurity) return;
+    const raw = document.getElementById('pref-profile-id')?.value || '';
+    const nextId = window.adhkariSecurity.setProfileId(raw);
+    if (!nextId) {
+      showToast('أدخل معرّفاً صالحاً (أحرف/أرقام/_/-)');
+      return;
+    }
+    refreshProfileUI();
+
+    // إذا كان لديك دالة تحميل سحابية مرتبطة بالمعرّف الجديد، استدعِها هنا:
+    if (typeof window.reloadCloudForProfile === 'function') {
+      await window.reloadCloudForProfile(nextId);
+    } else {
+      // احتياط: إعادة قراءة الكاش المحلي أو حفظ الحالة الحالية تحت الملف الجديد
+      await saveState();
+    }
+    renderAll();
+    showToast(`تم التبديل إلى: ${nextId}`);
+  }
+
+  const origOpenAppearance = window.openAppearanceModal;
+  window.openAppearanceModal = function () {
+    if (typeof origOpenAppearance === 'function') origOpenAppearance();
+    refreshProfileUI();
+  };
+</script>
 </body>
 </html>
