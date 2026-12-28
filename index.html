@@ -87,7 +87,32 @@
     }
     .accent-bg { background-color: var(--accent-main) !important; }
     .accent-text { color: var(--accent-main) !important; }
+/* إصلاح تباين النظام الداكن */
+body.dark .bg-gradient-to-l,
+body.dark [class*="from-emerald-50"] {
+  background-image: none !important;
+  background-color: #14231f !important;
+  border-color: #253d37 !important;
+}
 
+body.dark .bg-emerald-100,
+body.dark [class*="bg-emerald-100"] {
+  background-color: #1d3a33 !important;
+  color: #d1fae5 !important;
+  border-color: #2d574c !important;
+}
+
+body.dark .bg-emerald-50,
+body.dark [class*="bg-emerald-50"] {
+  background-color: #172b26 !important;
+  color: #cceee3 !important;
+}
+
+body.dark .text-emerald-900,
+body.dark .text-emerald-800,
+body.dark .text-emerald-700 {
+  color: #d8f3ea !important;
+}
     /* Dark Mode */
     body.dark {
       background-color: #0c1412;
