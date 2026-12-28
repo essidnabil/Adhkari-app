@@ -1694,5 +1694,162 @@ body.dark .text-emerald-700 {
       console.error('Firebase error:', e);
     }
   </script>
+  <script>
+  (function () {
+    const PROFILE_KEY = 'adhkari_profile_id_v1';
+    const REMINDER_KEY = 'adhkari_reminders_v1';
+    const REMINDER_FIRED_KEY = 'adhkari_reminders_fired_v1';
+
+    function getProfileId() {
+      let id = localStorage.getItem(PROFILE_KEY);
+      if (!id) {
+        id = 'prof_' + Math.random().toString(36).slice(2, 10);
+        localStorage.setItem(PROFILE_KEY, id);
+      }
+      return id;
+    }
+
+    function setProfileId(newId) {
+      const clean = String(newId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+      if (!clean) return null;
+      localStorage.setItem(PROFILE_KEY, clean);
+      return clean;
+    }
+
+    window.adhkariSecurity = {
+      getProfileId,
+      setProfileId,
+      getDocPath: () => `adhkari_users/${getProfileId()}`
+    };
+
+    const defaultReminders = {
+      enabled: false,
+      morning: '06:30',
+      evening: '18:00',
+      fridayKahf: '10:00'
+    };
+
+    function getReminders() {
+      try {
+        return { ...defaultReminders, ...JSON.parse(localStorage.getItem(REMINDER_KEY) || '{}') };
+      } catch {
+        return { ...defaultReminders };
+      }
+    }
+
+    function saveReminders(cfg) {
+      localStorage.setItem(REMINDER_KEY, JSON.stringify({ ...defaultReminders, ...cfg }));
+    }
+
+    async function requestNotificationPermission() {
+      if (!('Notification' in window)) return 'unsupported';
+      if (Notification.permission === 'granted') return 'granted';
+      return await Notification.requestPermission();
+    }
+
+    function fireReminderIfDue() {
+      const cfg = getReminders();
+      if (!cfg.enabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const dayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const hm = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+      let fired = {};
+      try { fired = JSON.parse(localStorage.getItem(REMINDER_FIRED_KEY) || '{}'); } catch {}
+
+      const checks = [
+        { id: 'morning', time: cfg.morning, title: 'أذكاري — أذكار الصباح', body: 'حان وقت أذكار الصباح ومتابعة أورادك اليومية.' },
+        { id: 'evening', time: cfg.evening, title: 'أذكاري — أذكار المساء', body: 'حان وقت أذكار المساء.' }
+      ];
+      if (now.getDay() === 5) {
+        checks.push({ id: 'friday', time: cfg.fridayKahf, title: 'أذكاري — يوم الجمعة', body: 'تذكير بقراءة سورة الكهف والإكثار من الصلاة على النبي ﷺ.' });
+      }
+
+      for (const c of checks) {
+        const key = `${dayKey}_${c.id}`;
+        if (c.time === hm && !fired[key]) {
+          new Notification(c.title, { body: c.body });
+          fired[key] = true;
+        }
+      }
+      localStorage.setItem(REMINDER_FIRED_KEY, JSON.stringify(fired));
+    }
+
+    function downloadRemindersICS() {
+      const cfg = getReminders();
+      const lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Adhkari//Reminders//AR',
+        'BEGIN:VEVENT',
+        'UID:adhkari-morning@local',
+        `DTSTART:20260101T${cfg.morning.replace(':', '')}00`,
+        'RRULE:FREQ=DAILY',
+        'SUMMARY:أذكاري — أذكار الصباح',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:adhkari-evening@local',
+        `DTSTART:20260101T${cfg.evening.replace(':', '')}00`,
+        'RRULE:FREQ=DAILY',
+        'SUMMARY:أذكاري — أذكار المساء',
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ];
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'adhkari-reminders.ics';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    window.adhkariReminders = { getReminders, saveReminders, requestNotificationPermission, downloadRemindersICS };
+    setInterval(fireReminderIfDue, 60000);
+
+    async function inspectIndexedDbDocs(warnThresholdMB = 30) {
+      if (!('indexedDB' in window)) return { count: 0, totalBytes: 0, items: [], warning: false };
+      return new Promise((resolve) => {
+        const req = indexedDB.open('adhkari_docs_db', 1);
+        req.onerror = () => resolve({ count: 0, totalBytes: 0, items: [], warning: false });
+        req.onsuccess = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('docs')) return resolve({ count: 0, totalBytes: 0, items: [], warning: false });
+          const tx = db.transaction('docs', 'readonly');
+          const store = tx.objectStore('docs');
+          const allReq = store.getAll();
+          allReq.onsuccess = () => {
+            const rows = allReq.result || [];
+            let totalBytes = 0;
+            const items = rows.map((r) => {
+              const size = r.blob && typeof r.blob.size === 'number' ? r.blob.size : 0;
+              totalBytes += size;
+              return { id: r.id, name: r.name || 'file', size };
+            });
+            const thresholdBytes = warnThresholdMB * 1024 * 1024;
+            resolve({ count: items.length, totalBytes, items, warning: totalBytes >= thresholdBytes });
+          };
+          allReq.onerror = () => resolve({ count: 0, totalBytes: 0, items: [], warning: false });
+        };
+      });
+    }
+
+    async function buildBackupPayload(stateObj) {
+      const info = await inspectIndexedDbDocs(30);
+      return {
+        ...(stateObj || {}),
+        profileId: getProfileId(),
+        attachmentsManifest: info.items,
+        attachmentsSummary: { count: info.count, totalBytes: info.totalBytes, warning: info.warning }
+      };
+    }
+
+    window.adhkariDocs = { inspectIndexedDbDocs, buildBackupPayload };
+  })();
+</script>
 </body>
 </html>
