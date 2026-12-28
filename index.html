@@ -1902,5 +1902,73 @@ body.dark .text-emerald-700 {
     refreshProfileUI();
   };
 </script>
+  <script>
+  (function () {
+    const EXTRA_I18N = {
+      ar: {
+        profileLabel: 'معرّف الملف الشخصي',
+        switchBtn: 'تبديل',
+        cloudSavedAuto: 'محفوظ تلقائياً في السحابة',
+        globalSearchPlaceholder: 'ابحث عن ذكر يومي، موسمي، عرضي، أو فائدة ومجرّبة...'
+      },
+      en: {
+        profileLabel: 'Profile ID',
+        switchBtn: 'Switch',
+        cloudSavedAuto: 'Auto-saved to cloud',
+        globalSearchPlaceholder: 'Search daily, seasonal, temporary dhikr or notes...'
+      },
+      fr: {
+        profileLabel: 'ID du profil',
+        switchBtn: 'Changer',
+        cloudSavedAuto: 'Enregistré auto. dans le cloud',
+        globalSearchPlaceholder: 'Rechercher un dhikr, un wird ou une note...'
+      }
+    };
+
+    function getCurrentLang() {
+      const selectVal = document.getElementById('pref-lang')?.value;
+      return selectVal || localStorage.getItem('adhkari_lang') || document.documentElement.lang || 'ar';
+    }
+
+    function applyExtraTranslations() {
+      const lang = getCurrentLang();
+      const t = EXTRA_I18N[lang] || EXTRA_I18N.ar;
+
+      const profileLabel = document.querySelector('#appearance-modal [data-i18n="profileLabel"]');
+      if (profileLabel) profileLabel.textContent = t.profileLabel;
+
+      const switchBtn = document.querySelector('#appearance-modal [data-i18n="switchBtn"]');
+      if (switchBtn) switchBtn.textContent = t.switchBtn;
+
+      const searchInput = document.getElementById('global-search-input');
+      if (searchInput) searchInput.placeholder = t.globalSearchPlaceholder;
+
+      // تحديث مؤشر السحابة إذا كان يعرض نص الحفظ التلقائي
+      const headerArea = document.querySelector('header, nav, .app-header') || document.body;
+      const candidates = Array.from(headerArea.querySelectorAll('span, p, div')).filter(
+        (el) => el.children.length === 0 && /محفوظ تلقائياً في السحابة|Auto-saved to cloud|Enregistré auto\. dans le cloud/i.test(el.textContent || '')
+      );
+      candidates.forEach((el) => {
+        el.textContent = t.cloudSavedAuto;
+      });
+    }
+
+    // تشغيل فوري + مراقبة أي تغيير للنصوص أو اللغة
+    applyExtraTranslations();
+
+    const langSelect = document.getElementById('pref-lang');
+    if (langSelect) {
+      langSelect.addEventListener('change', () => setTimeout(applyExtraTranslations, 30));
+    }
+
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      applyExtraTranslations();
+      observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['lang', 'dir'] });
+    });
+
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['lang', 'dir'] });
+  })();
+  </script>
 </body>
 </html>
