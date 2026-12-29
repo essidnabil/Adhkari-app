@@ -730,6 +730,7 @@ body.dark .text-emerald-700 {
         darkOn: 'تفعيل النظام الداكن', darkOff: 'تفعيل النظام الفاتح',
         openDoc: 'فتح الوثيقة', removeDoc: 'إزالة الوثيقة', dateLocale: 'ar-EG',
         doneTodaySuffix: 'مكتمل اليوم', doneSuffix: 'مكتمل', activeSuffix: 'قيد المتابعة'
+     dayUnit: 'ي', addQty: 'إضافة', addQtyPh: 'عدد...', archiveTitle: 'الأرشيف والالتزام', streakLbl: 'الاستمرارية', adherenceLbl: 'الالتزام', daysWord: 'أيام', noArchive: 'لا توجد سجلات مؤرشفة بعد.', customPalette: 'ألوان Excel ولون مخصص',
       },
       fr: {
         dir: 'ltr', title: 'Adhkari', appearance: 'Apparence', cloudBadge: 'Cloud actif',
@@ -749,7 +750,8 @@ body.dark .text-emerald-700 {
         darkOn: 'Activer le mode sombre', darkOff: 'Activer le mode clair',
         openDoc: 'Ouvrir doc', removeDoc: 'Retirer', dateLocale: 'fr-FR',
         doneTodaySuffix: 'complétés', doneSuffix: 'terminés', activeSuffix: 'en cours'
-      },
+    dayUnit: 'j', addQty: 'Ajouter', addQtyPh: 'Qté...', archiveTitle: 'Archives & Assiduité', streakLbl: 'Série', adherenceLbl: 'Assiduité', daysWord: 'jours', noArchive: 'Aucune archive pour le moment.', customPalette: 'Palette Excel & perso',
+    },
       en: {
         dir: 'ltr', title: 'Adhkari', appearance: 'Appearance', cloudBadge: 'Cloud synced',
         syncTitle: 'Cloud sync enabled', syncDesc: 'Your updates are saved automatically across reloads.',
@@ -768,6 +770,7 @@ body.dark .text-emerald-700 {
         darkOn: 'Enable Dark Mode', darkOff: 'Enable Light Mode',
         openDoc: 'Open Doc', removeDoc: 'Remove', dateLocale: 'en-US',
         doneTodaySuffix: 'completed today', doneSuffix: 'completed', activeSuffix: 'in progress'
+     dayUnit: 'd', addQty: 'Add', addQtyPh: 'Qty...', archiveTitle: 'Archive & Adherence', streakLbl: 'Streak', adherenceLbl: 'Adherence', daysWord: 'days', noArchive: 'No archived records yet.', customPalette: 'Excel & Custom Colors',
       }
     };
 
@@ -877,7 +880,9 @@ body.dark .text-emerald-700 {
       document.documentElement.lang = prefs.lang || 'ar';
       document.documentElement.dir = t.dir;
       document.body.classList.toggle('dark', Boolean(prefs.dark));
-      document.documentElement.style.setProperty('--accent-main', prefs.color || '#065f46');
+      const accent = prefs.color || '#065f46';
+document.documentElement.style.setProperty('--accent-main', accent);
+document.documentElement.style.setProperty('--accent-dark', accent);
 
       const hero = document.getElementById('hero-card');
       if (hero) {
@@ -1256,7 +1261,17 @@ body.dark .text-emerald-700 {
       `).join('');
     }
 
+    function addTempCustom(id) {
+      const input = document.getElementById('temp-add-' + id);
+      const val = parseInt(input && input.value, 10);
+      if (!val || val <= 0) return;
+      incTemp(id, val);
+      input.value = '';
+    }
+
     function renderTemporary() {
+      const t = I18N[(state.prefs && state.prefs.lang) || 'ar'] || I18N.ar;
+      const unit = t.dayUnit || 'd';
       const list = document.getElementById('temp-list');
       if (!state.temporary.length) {
         list.innerHTML = `<div class="card-soft rounded-2xl p-8 text-center text-slate-500 text-sm">—</div>`;
@@ -1291,8 +1306,8 @@ body.dark .text-emerald-700 {
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center">
               <div class="bg-sand-50 rounded-2xl p-2.5 border border-sand-200"><div class="font-bold text-emerald-900 text-sm sm:text-base">${done} / ${total}</div></div>
               <div class="bg-sand-50 rounded-2xl p-2.5 border border-sand-200"><div class="font-bold text-gold-600 text-sm sm:text-base">${remaining}</div></div>
-              <div class="bg-emerald-50 rounded-2xl p-2.5 border border-emerald-100"><div class="font-bold text-emerald-900 text-sm sm:text-base">${quota} / d</div></div>
-              <div class="bg-sand-50 rounded-2xl p-2.5 border border-sand-200"><div class="font-bold text-slate-700 text-xs mt-1">${isFinished ? '✓' : `${daysLeft} d`}</div></div>
+              <div class="bg-emerald-50 rounded-2xl p-2.5 border border-emerald-100"><div class="font-bold text-emerald-900 text-sm sm:text-base">${quota} / ${unit}</div></div>
+              <div class="bg-sand-50 rounded-2xl p-2.5 border border-sand-200"><div class="font-bold text-slate-700 text-xs mt-1">${isFinished ? '✓' : `${daysLeft} ${unit}`}</div></div>
             </div>
 
             <div class="w-full h-3 bg-sand-100 rounded-full overflow-hidden">
@@ -1305,7 +1320,8 @@ body.dark .text-emerald-700 {
               <button onclick="incTemp('${item.id}', 33)" class="btn-tap px-3 py-2 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-xs">+33</button>
               <button onclick="incTemp('${item.id}', 100)" class="btn-tap px-3 py-2 rounded-xl accent-bg text-white font-bold text-xs">+100</button>
               <div class="flex items-center gap-1.5 ms-auto">
-                <input type="number" min="0" value="${done}" onchange="setTempDone('${item.id}', this.value)" class="w-24 rounded-xl border border-sand-300 bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-900 text-center focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+                <input id="temp-add-${item.id}" type="number" min="1" step="1" placeholder="${t.addQtyPh}" class="w-24 rounded-xl border border-sand-300 bg-white px-2.5 py-1.5 text-xs font-bold text-emerald-900 text-center focus:ring-2 focus:ring-emerald-600 focus:outline-none" />
+                <button type="button" onclick="addTempCustom('${item.id}')" class="btn-tap px-3 py-1.5 rounded-xl accent-bg text-white text-xs font-bold">${t.addQty}</button>
               </div>
             </div>
           </div>
@@ -1654,8 +1670,118 @@ body.dark .text-emerald-700 {
       }
     } catch {}
     switchTab('overview');
-    renderAll();
+    
+const ARCHIVE_KEY = 'adhkari_archive_v1';
+const LAST_DAY_KEY = 'adhkari_last_day_v1';
+const EXCEL_COLORS = [
+  '#065f46', '#1b4332', '#2d6a4f', '#0f766e', '#1d4ed8', '#1e3a8a',
+  '#0369a1', '#6d28d9', '#be123c', '#b45309', '#c2410c', '#475569'
+];
 
+function getTodayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function getArchiveData() {
+  try { return JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{"daily":[],"seasonal":[]}'); }
+  catch { return { daily: [], seasonal: [] }; }
+}
+
+function checkAndArchiveRollover() {
+  const today = getTodayStr();
+  const prev = localStorage.getItem(LAST_DAY_KEY);
+  if (!prev) {
+    localStorage.setItem(LAST_DAY_KEY, today);
+    return;
+  }
+  if (prev === today) return;
+
+  const arch = getArchiveData();
+  if (state.daily.length) {
+    const total = state.daily.length;
+    const done = state.daily.filter(d => (Number(d.count) || 0) >= (Number(d.target) || 1)).length;
+    arch.daily.push({ date: prev, done, total, rate: Math.round((done / total) * 100) });
+    arch.daily = arch.daily.slice(-90);
+    state.daily.forEach(d => { d.count = 0; });
+  }
+  if (state.seasonal.length) {
+    const active = state.seasonal.filter(s => (Number(s.count) || 0) > 0).length;
+    arch.seasonal.push({ date: prev, active, total: state.seasonal.length });
+    arch.seasonal = arch.seasonal.slice(-90);
+  }
+  localStorage.setItem(ARCHIVE_KEY, JSON.stringify(arch));
+  localStorage.setItem(LAST_DAY_KEY, today);
+  saveState();
+}
+
+function renderArchivePanels() {
+  const lang = (state.prefs && state.prefs.lang) || 'ar';
+  const t = I18N[lang] || I18N.ar;
+  const arch = getArchiveData();
+  const entries = arch.daily || [];
+  const avg = entries.length ? Math.round(entries.reduce((s, e) => s + (Number(e.rate) || 0), 0) / entries.length) : 0;
+  let streak = 0;
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if ((Number(entries[i].rate) || 0) >= 80) streak++;
+    else break;
+  }
+
+  const targets = [
+    { id: 'tab-daily', rows: entries.slice(-7).reverse(), fmt: r => `${r.done}/${r.total} (${r.rate}%)` },
+    { id: 'tab-seasonal', rows: (arch.seasonal || []).slice(-5).reverse(), fmt: r => `${r.active}/${r.total}` }
+  ];
+
+  targets.forEach(cfg => {
+    const sec = document.getElementById(cfg.id);
+    if (!sec) return;
+    let box = sec.querySelector('.archive-box');
+    if (!box) {
+      box = document.createElement('div');
+      box.className = 'archive-box card-soft rounded-2xl p-4 space-y-2 text-xs mt-4';
+      sec.appendChild(box);
+    }
+    box.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 font-bold text-emerald-900">
+        <span>${t.archiveTitle}</span>
+        <span>${t.streakLbl}: ${streak} ${t.daysWord} · ${t.adherenceLbl}: ${avg}%</span>
+      </div>
+      ${cfg.rows.length
+        ? cfg.rows.map(r => `<div class="flex justify-between text-slate-600 border-t border-sand-100 pt-1.5"><span>${r.date}</span><span>${cfg.fmt(r)}</span></div>`).join('')
+        : `<div class="text-slate-400">${t.noArchive}</div>`}
+    `;
+  });
+}
+
+function mountExcelColors() {
+  const modalSpace = document.querySelector('#appearance-modal .space-y-3');
+  if (!modalSpace || document.getElementById('excel-colors-wrap')) return;
+  const lang = (state.prefs && state.prefs.lang) || 'ar';
+  const t = I18N[lang] || I18N.ar;
+  const wrap = document.createElement('div');
+  wrap.id = 'excel-colors-wrap';
+  wrap.className = 'pt-2 border-t border-sand-200 space-y-2';
+  wrap.innerHTML = `
+    <div class="flex items-center justify-between">
+      <span class="text-xs font-bold text-slate-600">${t.customPalette}</span>
+      <input type="color" value="${(state.prefs && state.prefs.color) || '#065f46'}" onchange="setAppearance('color', this.value)" class="w-8 h-7 rounded cursor-pointer border-0 bg-transparent" />
+    </div>
+    <div class="grid grid-cols-6 gap-1.5">
+      ${EXCEL_COLORS.map(hex => `<button type="button" onclick="setAppearance('color', '${hex}')" class="h-7 rounded-lg border border-black/10 hover:scale-105 transition" style="background:${hex}"></button>`).join('')}
+    </div>
+  `;
+  modalSpace.insertBefore(wrap, modalSpace.lastElementChild);
+}
+
+const _baseRenderAll = renderAll;
+renderAll = function () {
+  _baseRenderAll();
+  mountExcelColors();
+  renderArchivePanels();
+};
+
+checkAndArchiveRollover();
+renderAll();
     // Called by the unified Firebase module once loaded
     window.onCloudReady = async function(cloudLoad, cloudSave) {
       window.cloudSaveState = cloudSave;
@@ -2037,34 +2163,6 @@ body.dark .text-emerald-700 {
       catch { return { daily: [], seasonal: [] }; }
     }
 
-    function saveArchive(data) {
-      localStorage.setItem(ARCHIVE_KEY, JSON.stringify(data));
-    }
-
-    function computeAdherence(entries) {
-      if (!entries.length) return { streak: 0, adherence: 0 };
-      const avg = entries.reduce((s, e) => s + (Number(e.rate) || 0), 0) / entries.length;
-      let streak = 0;
-      for (let i = entries.length - 1; i >= 0; i--) {
-        if ((Number(entries[i].rate) || 0) >= 80) streak++;
-        else break;
-      }
-      return { streak, adherence: Math.round(avg) };
-    }
-
-    function archivePreviousDayIfNeeded() {
-      const today = todayKey();
-      const prev = localStorage.getItem(LAST_DAY_KEY);
-      if (!prev) {
-        localStorage.setItem(LAST_DAY_KEY, today);
-        return;
-      }
-      if (prev === today) return;
-
-      const arch = loadArchive();
-      const state = window.state || window.appState || null;
-      const dailyList = Array.isArray(state?.daily) ? state.daily : [];
-
       if (dailyList.length) {
         const total = dailyList.length;
         const done = dailyList.filter((x) => (Number(x.count) || 0) >= (Number(x.target) || 1)).length;
@@ -2140,82 +2238,7 @@ body.dark .text-emerald-700 {
             if (typeof window.renderAll === 'function') window.renderAll();
           } else {
             for (let i = 0; i < Math.min(val, 500); i++) targetBtn.click();
-          }
-          input.value = '';
-        });
 
-        row.prepend(wrap);
-        card.dataset.customQtyReady = '1';
-      });
-    }
-
-    function injectExcelPaletteAndArchive() {
-      const lang = getLang();
-      const t = UI_TEXT[lang] || UI_TEXT.ar;
-      const modalBody = document.querySelector('#appearance-modal .space-y-3');
-      if (modalBody && !document.getElementById('excel-palette-box')) {
-        const box = document.createElement('div');
-        box.id = 'excel-palette-box';
-        box.className = 'pt-3 border-t border-sand-200 space-y-2';
-        box.innerHTML = `
-          <div class="flex items-center justify-between">
-            <label class="text-xs font-bold text-slate-600">${t.customColor}</label>
-            <input id="custom-accent-picker" type="color" value="${localStorage.getItem('adhkari_accent') || '#065f46'}" class="w-8 h-7 rounded cursor-pointer border-0 bg-transparent" />
-          </div>
-          <div class="grid grid-cols-6 gap-1.5">
-            ${EXCEL_PALETTE.map((c) => `<button type="button" data-hex="${c.hex}" title="${c.name}" class="h-7 rounded-lg border border-black/10 hover:scale-105 transition" style="background:${c.hex}"></button>`).join('')}
-          </div>
-        `;
-        box.querySelectorAll('[data-hex]').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            const hex = btn.getAttribute('data-hex');
-            localStorage.setItem('adhkari_accent', hex);
-            if (typeof window.setAppearance === 'function') window.setAppearance('color', hex);
-            document.documentElement.style.setProperty('--accent', hex);
-          });
-        });
-        box.querySelector('#custom-accent-picker').addEventListener('input', (e) => {
-          const hex = e.target.value;
-          localStorage.setItem('adhkari_accent', hex);
-          if (typeof window.setAppearance === 'function') window.setAppearance('color', hex);
-          document.documentElement.style.setProperty('--accent', hex);
-        });
-        modalBody.appendChild(box);
-      }
-
-      const arch = loadArchive();
-      const stats = computeAdherence(arch.daily || []);
-      ['tab-daily', 'tab-seasonal'].forEach((tabId) => {
-        const tab = document.getElementById(tabId);
-        if (!tab || tab.querySelector('.adhkari-archive-panel')) return;
-        const list = tabId === 'tab-daily' ? (arch.daily || []).slice(-7).reverse() : (arch.seasonal || []).slice(-5).reverse();
-        const panel = document.createElement('div');
-        panel.className = 'adhkari-archive-panel mt-4 rounded-2xl border border-sand-200 bg-white p-4 space-y-2 text-xs';
-        panel.innerHTML = `
-          <div class="flex items-center justify-between font-bold text-emerald-900">
-            <span>${t.archiveTitle}</span>
-            <span>${t.streak}: ${stats.streak} ${t.days} · ${t.adherence}: ${stats.adherence}%</span>
-          </div>
-          ${list.length ? list.map((r) => `<div class="flex justify-between text-slate-600 border-t border-sand-100 pt-1.5"><span>${r.date}</span><span>${r.rate !== undefined ? r.rate + '%' : r.activeCount + '/' + r.total}</span></div>`).join('') : `<p class="text-slate-400">${t.noArchive}</p>`}
-        `;
-        tab.appendChild(panel);
-      });
-    }
-
-    archivePreviousDayIfNeeded();
-    injectExcelPaletteAndArchive();
-    upgradeTemporaryCards();
-    replaceDayUnitInDom();
-
-    const mo = new MutationObserver(() => {
-      mo.disconnect();
-      upgradeTemporaryCards();
-      replaceDayUnitInDom();
-      mo.observe(document.body, { childList: true, subtree: true });
-    });
-    mo.observe(document.body, { childList: true, subtree: true });
-    window.adhkariArchive = { loadArchive, computeAdherence, archivePreviousDayIfNeeded };
-  })();
 </script>
 </body>
 </html>
