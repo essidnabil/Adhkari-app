@@ -1970,5 +1970,252 @@ body.dark .text-emerald-700 {
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['lang', 'dir'] });
   })();
   </script>
+  <script>
+  (function () {
+    const ARCHIVE_KEY = 'adhkari_archive_v1';
+    const LAST_DAY_KEY = 'adhkari_last_day_v1';
+    const EXCEL_PALETTE = [
+      { hex: '#065f46', name: 'Emerald' },
+      { hex: '#1b4332', name: 'Excel Dark Green' },
+      { hex: '#1d4ed8', name: 'Royal Blue' },
+      { hex: '#1e3a8a', name: 'Navy' },
+      { hex: '#0f766e', name: 'Teal' },
+      { hex: '#b45309', name: 'Amber' },
+      { hex: '#c2410c', name: 'Burnt Orange' },
+      { hex: '#be123c', name: 'Crimson' },
+      { hex: '#6d28d9', name: 'Purple' },
+      { hex: '#475569', name: 'Slate' },
+      { hex: '#3f6212', name: 'Olive' },
+      { hex: '#854d0e', name: 'Bronze' }
+    ];
+
+    const DAY_UNIT = { ar: 'ي', fr: 'j', en: 'd' };
+    const UI_TEXT = {
+      ar: {
+        addCustom: 'إضافة',
+        customPlaceholder: 'عدد...',
+        archiveTitle: 'الأرشيف والالتزام',
+        streak: 'الاستمرارية',
+        days: 'أيام',
+        adherence: 'نسبة الالتزام',
+        customColor: 'لون مخصص / ألوان Excel',
+        noArchive: 'لا توجد سجلات مؤرشفة بعد.'
+      },
+      fr: {
+        addCustom: 'Ajouter',
+        customPlaceholder: 'Qté...',
+        archiveTitle: 'Archives & Assiduité',
+        streak: 'Série',
+        days: 'jours',
+        adherence: 'Assiduité',
+        customColor: 'Couleur perso / Palette Excel',
+        noArchive: 'Aucune archive pour le moment.'
+      },
+      en: {
+        addCustom: 'Add',
+        customPlaceholder: 'Qty...',
+        archiveTitle: 'Archive & Adherence',
+        streak: 'Streak',
+        days: 'days',
+        adherence: 'Adherence',
+        customColor: 'Custom / Excel Colors',
+        noArchive: 'No archived records yet.'
+      }
+    };
+
+    function getLang() {
+      return document.getElementById('pref-lang')?.value || localStorage.getItem('adhkari_lang') || 'ar';
+    }
+
+    function todayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function loadArchive() {
+      try { return JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{"daily":[],"seasonal":[]}'); }
+      catch { return { daily: [], seasonal: [] }; }
+    }
+
+    function saveArchive(data) {
+      localStorage.setItem(ARCHIVE_KEY, JSON.stringify(data));
+    }
+
+    function computeAdherence(entries) {
+      if (!entries.length) return { streak: 0, adherence: 0 };
+      const avg = entries.reduce((s, e) => s + (Number(e.rate) || 0), 0) / entries.length;
+      let streak = 0;
+      for (let i = entries.length - 1; i >= 0; i--) {
+        if ((Number(entries[i].rate) || 0) >= 80) streak++;
+        else break;
+      }
+      return { streak, adherence: Math.round(avg) };
+    }
+
+    function archivePreviousDayIfNeeded() {
+      const today = todayKey();
+      const prev = localStorage.getItem(LAST_DAY_KEY);
+      if (!prev) {
+        localStorage.setItem(LAST_DAY_KEY, today);
+        return;
+      }
+      if (prev === today) return;
+
+      const arch = loadArchive();
+      const state = window.state || window.appState || null;
+      const dailyList = Array.isArray(state?.daily) ? state.daily : [];
+
+      if (dailyList.length) {
+        const total = dailyList.length;
+        const done = dailyList.filter((x) => (Number(x.count) || 0) >= (Number(x.target) || 1)).length;
+        const rate = Math.round((done / total) * 100);
+        arch.daily.push({ date: prev, done, total, rate });
+        arch.daily = arch.daily.slice(-90);
+        dailyList.forEach((x) => { x.count = 0; });
+      }
+
+      const seasonalList = Array.isArray(state?.seasonal) ? state.seasonal : [];
+      if (seasonalList.length) {
+        const activeCount = seasonalList.filter((x) => (Number(x.count) || 0) > 0).length;
+        arch.seasonal.push({ date: prev, activeCount, total: seasonalList.length });
+        arch.seasonal = arch.seasonal.slice(-90);
+      }
+
+      saveArchive(arch);
+      localStorage.setItem(LAST_DAY_KEY, today);
+      if (typeof window.saveState === 'function') window.saveState();
+      if (typeof window.renderAll === 'function') window.renderAll();
+    }
+
+    function replaceDayUnitInDom() {
+      const unit = DAY_UNIT[getLang()] || 'd';
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walker.nextNode()) nodes.push(walker.currentNode);
+      nodes.forEach((node) => {
+        const parent = node.parentElement;
+        if (!parent || ['SCRIPT', 'STYLE', 'INPUT', 'TEXTAREA'].includes(parent.tagName)) return;
+        const val = node.nodeValue || '';
+        if (/\bd(?=\s*\d|\s*\/)/i.test(val)) {
+          node.nodeValue = val.replace(/\bd(?=\s*\d|\s*\/)/gi, unit);
+        }
+      });
+    }
+
+    function upgradeTemporaryCards() {
+      const lang = getLang();
+      const t = UI_TEXT[lang] || UI_TEXT.ar;
+      const cards = document.querySelectorAll('#tab-temporary .rounded-2xl, #tab-temporary .rounded-3xl, [data-temp-card]');
+      cards.forEach((card) => {
+        if (card.dataset.customQtyReady === '1') return;
+        const quickBtns = Array.from(card.querySelectorAll('button')).filter((b) => /^\+?100$|^\+?33$|^\+?10$|^\+?1$/.test((b.textContent || '').trim()));
+        if (!quickBtns.length) return;
+        const row = quickBtns[0].parentElement;
+        if (!row) return;
+
+        const prevBox = row.querySelector('div, span, button');
+        const boxText = (prevBox && prevBox !== quickBtns[0]) ? (prevBox.textContent || '').trim() : '';
+        if (prevBox && prevBox !== quickBtns[0] && /^\d+$/.test(boxText) && prevBox.parentElement === row) {
+          prevBox.remove();
+        }
+
+        const wrap = document.createElement('div');
+        wrap.className = 'flex items-center gap-1.5 shrink-0';
+        wrap.innerHTML = `
+          <input type="number" min="1" step="1" placeholder="${t.customPlaceholder}" class="w-20 rounded-xl border border-sand-300 bg-sand-50 px-2 py-1.5 text-xs font-mono text-center" />
+          <button type="button" class="px-2.5 py-1.5 rounded-xl accent-bg text-white text-xs font-bold">${t.addCustom}</button>
+        `;
+        const input = wrap.querySelector('input');
+        const addBtn = wrap.querySelector('button');
+        addBtn.addEventListener('click', () => {
+          const val = parseInt(input.value, 10);
+          if (!val || val <= 0) return;
+          const targetBtn = quickBtns.find((b) => b.textContent.includes('1')) || quickBtns[0];
+          const state = window.state || window.appState;
+          const cardTitle = (card.querySelector('h3, h4, .font-bold')?.textContent || '').trim();
+          const item = state?.temporary?.find((x) => (x.title || x.name || '').trim() === cardTitle);
+          if (item) {
+            item.count = (Number(item.count) || 0) + val;
+            if (typeof window.saveState === 'function') window.saveState();
+            if (typeof window.renderAll === 'function') window.renderAll();
+          } else {
+            for (let i = 0; i < Math.min(val, 500); i++) targetBtn.click();
+          }
+          input.value = '';
+        });
+
+        row.prepend(wrap);
+        card.dataset.customQtyReady = '1';
+      });
+    }
+
+    function injectExcelPaletteAndArchive() {
+      const lang = getLang();
+      const t = UI_TEXT[lang] || UI_TEXT.ar;
+      const modalBody = document.querySelector('#appearance-modal .space-y-3');
+      if (modalBody && !document.getElementById('excel-palette-box')) {
+        const box = document.createElement('div');
+        box.id = 'excel-palette-box';
+        box.className = 'pt-3 border-t border-sand-200 space-y-2';
+        box.innerHTML = `
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-600">${t.customColor}</label>
+            <input id="custom-accent-picker" type="color" value="${localStorage.getItem('adhkari_accent') || '#065f46'}" class="w-8 h-7 rounded cursor-pointer border-0 bg-transparent" />
+          </div>
+          <div class="grid grid-cols-6 gap-1.5">
+            ${EXCEL_PALETTE.map((c) => `<button type="button" data-hex="${c.hex}" title="${c.name}" class="h-7 rounded-lg border border-black/10 hover:scale-105 transition" style="background:${c.hex}"></button>`).join('')}
+          </div>
+        `;
+        box.querySelectorAll('[data-hex]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const hex = btn.getAttribute('data-hex');
+            localStorage.setItem('adhkari_accent', hex);
+            if (typeof window.setAppearance === 'function') window.setAppearance('color', hex);
+            document.documentElement.style.setProperty('--accent', hex);
+          });
+        });
+        box.querySelector('#custom-accent-picker').addEventListener('input', (e) => {
+          const hex = e.target.value;
+          localStorage.setItem('adhkari_accent', hex);
+          if (typeof window.setAppearance === 'function') window.setAppearance('color', hex);
+          document.documentElement.style.setProperty('--accent', hex);
+        });
+        modalBody.appendChild(box);
+      }
+
+      const arch = loadArchive();
+      const stats = computeAdherence(arch.daily || []);
+      ['tab-daily', 'tab-seasonal'].forEach((tabId) => {
+        const tab = document.getElementById(tabId);
+        if (!tab || tab.querySelector('.adhkari-archive-panel')) return;
+        const list = tabId === 'tab-daily' ? (arch.daily || []).slice(-7).reverse() : (arch.seasonal || []).slice(-5).reverse();
+        const panel = document.createElement('div');
+        panel.className = 'adhkari-archive-panel mt-4 rounded-2xl border border-sand-200 bg-white p-4 space-y-2 text-xs';
+        panel.innerHTML = `
+          <div class="flex items-center justify-between font-bold text-emerald-900">
+            <span>${t.archiveTitle}</span>
+            <span>${t.streak}: ${stats.streak} ${t.days} · ${t.adherence}: ${stats.adherence}%</span>
+          </div>
+          ${list.length ? list.map((r) => `<div class="flex justify-between text-slate-600 border-t border-sand-100 pt-1.5"><span>${r.date}</span><span>${r.rate !== undefined ? r.rate + '%' : r.activeCount + '/' + r.total}</span></div>`).join('') : `<p class="text-slate-400">${t.noArchive}</p>`}
+        `;
+        tab.appendChild(panel);
+      });
+    }
+
+    archivePreviousDayIfNeeded();
+    injectExcelPaletteAndArchive();
+    upgradeTemporaryCards();
+    replaceDayUnitInDom();
+
+    const mo = new MutationObserver(() => {
+      mo.disconnect();
+      upgradeTemporaryCards();
+      replaceDayUnitInDom();
+      mo.observe(document.body, { childList: true, subtree: true });
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    window.adhkariArchive = { loadArchive, computeAdherence, archivePreviousDayIfNeeded };
+  })();
+</script>
 </body>
 </html>
