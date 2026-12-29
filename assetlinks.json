@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.essidnabil.awradi",
+        "sha256_cert_fingerprints": ["AE:9A:33:33:89:CF:98:6E:18:B3:41:BC:81:84:3E:AF:F1:68:C1:5D:AC:F7:97:85:7B:D1:27:E6:3B:7D:30:F9"]
+      }
+    }]
