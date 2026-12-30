@@ -1,4 +1,4 @@
-const CACHE_NAME = 'adhkari-v1';
+const CACHE_NAME = 'Awradi-v1';
 const ASSETS = [
   './',
   './index.html',
